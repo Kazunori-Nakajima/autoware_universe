@@ -88,9 +88,6 @@ bool LaneEventAccumulator::addMetricMsg(
   bool any = false;
 
   for (const auto & [state, stats] : stats_by_state_) {
-    if (state == DrivingState::UNKNOWN) {
-      continue;
-    }
     const std::string scope = base + toDrivingStateName(state);
 
     MetricMsg m_count;
@@ -118,9 +115,6 @@ json LaneEventAccumulator::getOutputJson(const OutputMetric & output_metric)
   flushOpenForJson();
 
   for (const auto & [state, stats] : stats_by_state_) {
-    if (state == DrivingState::UNKNOWN) {
-      continue;
-    }
     const std::string scope = toDrivingStateName(state);
 
     if (stats.duration_accumulator.count() > 0) {
