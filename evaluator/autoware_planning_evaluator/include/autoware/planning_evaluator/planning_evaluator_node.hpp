@@ -241,10 +241,10 @@ private:
     validation_reports_sub_ = autoware::agnocast_wrapper::polling::create_polling_subscriber<
       ValidationReportArray, autoware_utils::polling_policy::Newest>(
       this, "~/input/validation_reports");
-  autoware::agnocast_wrapper::polling::PollingSubscriber<DrivingFactor>::SharedPtr
-    lane_event_sub_ = 
-      autoware::agnocast_wrapper::polling::create_polling_subscriber<DrivingFactor>(
-        this, "~/input/lane_event");
+  autoware::agnocast_wrapper::polling::PollingSubscriber<
+    DrivingFactor, autoware_utils::polling_policy::Newest>::SharedPtr
+    lane_event_sub_ = autoware::agnocast_wrapper::polling::create_polling_subscriber<
+      DrivingFactor, autoware_utils::polling_policy::Newest>(this, "~/input/lane_event");
 
   std::unordered_map<
     std::string,

@@ -161,7 +161,7 @@ static const std::unordered_map<Metric, std::string> metric_descriptions = {
   {Metric::trajectory_validation,
    "Trajectory validation error_duration[s] and error_count per trajectory (generator) and per "
    "MetricReport row"},
-  {Metric::lane_event, "Lane event duration[s], count, and per MetricReport row"}};
+  {Metric::lane_event, "Episode count and current duration [s] per driving state"}};
 
 namespace details
 {

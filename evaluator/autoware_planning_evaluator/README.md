@@ -51,7 +51,7 @@ These files also provide string conversions and human-readable descriptions for 
 8. [Blinker Metrics](#blinker-metrics)
 9. [Trajectory validation metrics](#trajectory-validation-metrics)
 10. [Other Information](#other-information)
-11. [Lane events](#Lane-Events)
+11. [Lane Events](#lane-events)
 
 ## Detailed Metrics
 
@@ -317,16 +317,17 @@ Metrics are calculated and published only when the node receives a message on `~
 
 ### Lane Events
 
-- **`lane events`**: Status statistics for lane events (driving state transitions).
-  - **Scopes**:
-    - `/lane_event/{driving_state}`: aggregated stats per driving state (e.g. lane_following, lane_change_left, etc.)
-  - Sub-metrics to publish (value-based):
-    - `/{scope}/duration`: current accumulated duration of the active apan for that scope (seconds).
-    - `/{scope}/count`: number of episodes for that scope.
-  - Sub-metrics to output:
-    - `/{scope}/duration/min`, `/{scope}/duration/max`, `/{scope}/duration/mean`: statistics over completed span durations.
-    - `/{scope}/duration/total`: sum of all completed span durations (seconds).
-    - `/{scope}/count`: number of times entering that driving state (includes the currently active episode, if any).
+`lane_event` groups consecutive samples of the same driving state into an episode.
+Every 100 ms, the evaluator processes only the newest `DrivingFactor` received since the last poll.
+It can miss intermediate transitions and omits lane event metrics when no new message arrives.
+
+Metrics use the prefix `lane_event/{driving_state}/` (e.g. `lane_following` or `lane_change`).
+Unrecognized state codes use `state_<number>` to distinguish them from the classifier’s `unknown` state.
+
+- `count`: number of episodes, including the initial episode and any ongoing episode.
+- `duration` (published): elapsed seconds in the current episode, or zero for inactive states.
+- `duration/min`, `duration/max`, `duration/mean`, and `duration/total` (JSON): episode duration
+  statistics in seconds, including the ongoing episode up to the last sample.
 
 ### Other Information
 

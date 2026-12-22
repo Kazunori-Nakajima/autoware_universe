@@ -14,35 +14,16 @@
 
 #include "autoware/planning_evaluator/metric_accumulators/lane_event_accumulator.hpp"
 
-#include <cmath>
-#include <regex>
-
-#include <rclcpp/rclcpp.hpp>
-
 namespace planning_diagnostics
 {
-void LaneEventAccumulator::flushOpenForJson()
-{
-  if (!last_update_time_s_.has_value()) {
-    return;
-  }
-
-  auto & stats = stats_by_state_[prev_state_];
-  if (stats.state_durration_s > 0.0) {
-    stats.duration_accumulator.add(stats.state_durration_s);
-    stats.completed_duration_total_s_ += stats.state_durration_s;
-  }
-}
-
 void LaneEventAccumulator::update(const DrivingFactor & msg)
 {
-  if (msg.header.stamp.sec == 0) {
-    return;
-  }
-
   const auto & stamp = msg.header.stamp;
   const double report_time_s =
     static_cast<double>(stamp.sec) + static_cast<double>(stamp.nanosec) * 1e-9;
+  if (report_time_s == 0.0) {
+    return;
+  }
   const auto state = msg.driving_state.state;
 
   if (!last_update_time_s_.has_value()) {
@@ -59,18 +40,15 @@ void LaneEventAccumulator::update(const DrivingFactor & msg)
     return;
   }
 
-  if (state == prev_state_) {
-    stats_by_state_[state].state_durration_s += dt_s;
-  } else {
-    auto & prev_stats = stats_by_state_[prev_state_];
-    prev_stats.state_durration_s += dt_s;
-    prev_stats.duration_accumulator.add(prev_stats.state_durration_s);
-    prev_stats.completed_duration_total_s_ += prev_stats.state_durration_s;
-    prev_stats.state_durration_s = 0.0;
+  // The interval up to this sample belongs to the previous state.
+  auto & prev_stats = stats_by_state_[prev_state_];
+  prev_stats.current_duration_s += dt_s;
 
-    auto & new_stats = stats_by_state_[state];
-    new_stats.count += 1;
-    new_stats.state_durration_s = 0.0;
+  if (state != prev_state_) {
+    prev_stats.duration_accumulator.add(prev_stats.current_duration_s);
+    prev_stats.total_duration_s += prev_stats.current_duration_s;
+    prev_stats.current_duration_s = 0.0;
+    stats_by_state_[state].count += 1;
   }
 
   prev_state_ = state;
@@ -97,7 +75,7 @@ bool LaneEventAccumulator::addMetricMsg(
 
     MetricMsg m_duration;
     m_duration.name = scope + "/duration";
-    m_duration.value = std::to_string(stats.state_durration_s);
+    m_duration.value = std::to_string(stats.current_duration_s);
     metrics_msg.metric_array.push_back(m_duration);
 
     any = true;
@@ -105,23 +83,27 @@ bool LaneEventAccumulator::addMetricMsg(
   return any;
 }
 
-json LaneEventAccumulator::getOutputJson(const OutputMetric & output_metric)
+json LaneEventAccumulator::getOutputJson(const OutputMetric & output_metric) const
 {
   json j;
   if (output_metric != OutputMetric::lane_event) {
     return j;
   }
 
-  flushOpenForJson();
-
-  for (const auto & [state, stats] : stats_by_state_) {
+  // Include the ongoing episode in the snapshot without closing it.
+  for (const auto & [state, stored_stats] : stats_by_state_) {
+    auto stats = stored_stats;
+    if (stats.current_duration_s > 0.0) {
+      stats.duration_accumulator.add(stats.current_duration_s);
+      stats.total_duration_s += stats.current_duration_s;
+    }
     const std::string scope = toDrivingStateName(state);
 
     if (stats.duration_accumulator.count() > 0) {
       j[scope + "/duration/min"] = stats.duration_accumulator.min();
       j[scope + "/duration/max"] = stats.duration_accumulator.max();
       j[scope + "/duration/mean"] = stats.duration_accumulator.mean();
-      j[scope + "/duration/total"] = stats.completed_duration_total_s_;
+      j[scope + "/duration/total"] = stats.total_duration_s;
     }
     if (stats.count > 0) {
       j[scope + "/count"] = stats.count;

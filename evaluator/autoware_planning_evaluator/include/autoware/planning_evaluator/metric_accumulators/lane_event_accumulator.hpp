@@ -18,8 +18,6 @@
 #include "autoware/planning_evaluator/metrics/metric.hpp"
 #include "autoware/planning_evaluator/metrics/output_metric.hpp"
 
-#include <autoware_internal_planning_msgs/msg/planning_factor.hpp>
-#include <autoware_internal_planning_msgs/msg/planning_factor_array.hpp>
 #include <autoware_utils/math/accumulator.hpp>
 #include <lane_event_classifier_msgs/msg/driving_factor.hpp>
 #include <lane_event_classifier_msgs/msg/driving_state.hpp>
@@ -28,14 +26,13 @@
 #include <tier4_metric_msgs/msg/metric.hpp>
 #include <tier4_metric_msgs/msg/metric_array.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <unordered_map>
 
 namespace planning_diagnostics
 {
-using autoware_internal_planning_msgs::msg::PlanningFactor;
-using autoware_internal_planning_msgs::msg::PlanningFactorArray;
 using autoware_utils::Accumulator;
 using MetricMsg = tier4_metric_msgs::msg::Metric;
 using MetricArrayMsg = tier4_metric_msgs::msg::MetricArray;
@@ -44,57 +41,30 @@ using lane_event_classifier_msgs::msg::DrivingFactor;
 using lane_event_classifier_msgs::msg::DrivingState;
 
 /**
- * @class LaneEventAccumulator
- * @brief Accumulates lane event statistics.
- *
- * Two scopes (published under metric_to_str(Metric::trajectory_validation) + "/" + <scope> + "/…"):
- * 1) Whole trajectory (per candidate / generator), from ValidationReport.risk.level —
- *    <scope> = <generator_name>
- * 2) Each MetricReport row —
- *    <scope> = <generator_name>/<validator_name>/<metric_name>
- *    Per generator, metric scopes already present in stats (keys `gen/validator/metric` in
- *    stats_by_scope_) are updated every report; missing rows are treated as OK for that step.
- *
- * `count_other_than_safe_as_error`: if false, HIGH_CAUTION and above count as error; if true,
- * LOW_CAUTION also counts as error (anything other than SAFE).
- *
- * Metric rows whose `metric_name` matches `check_*_<32-hex UUID>` (optional `_<suffix>`) are
- * skipped (object-id-specific checks); see `shouldCollectMetricRow` in
- * trajectory_validation_accumulator.cpp.
+ * @brief Track episode counts and durations for each observed driving state.
  */
 class LaneEventAccumulator
 {
 public:
-  struct Parameters
-  {
-    bool count_other_than_safe_as_error = false;
-    double initial_span_duration_s =
-      0.1;  // [s] default duration on the first frame of a span
-  } parameters;
-
   LaneEventAccumulator() = default;
   ~LaneEventAccumulator() = default;
 
   /**
-   * @brief Consume a new validation report array (one message may contain multiple trajectories).
+   * @brief Update the current episode using the driving state and message timestamp.
    */
   void update(const DrivingFactor & msg);
 
   /**
-   * @brief Append live metrics for publishing (names follow the scheme in the class comment).
+   * @brief Append the episode count and current duration for each observed state.
    */
   bool addMetricMsg(const Metric & metric, MetricArrayMsg & metrics_msg);
-
-  // /**
-  //  * @brief Append instantaneous MetricReport.metric_value for publishing (/{scope}/value).
-  //  */
-  // void addInstantMetricMsgs(const DrivingState & msg, MetricArrayMsg & metrics_msg);
 
   /**
    * @brief Final statistics for output.json (min/max/mean/total duration, count).
    */
-  json getOutputJson(const OutputMetric & output_metric);
+  json getOutputJson(const OutputMetric & output_metric) const;
 
+private:
   static std::string toDrivingStateName(uint8_t state)
   {
     switch (state) {
@@ -111,27 +81,22 @@ public:
       case DrivingState::UNKNOWN:
         return "unknown";
       default:
-        return "";
+        return "state_" + std::to_string(state);
     }
   }
 
-private:
-  void flushOpenForJson();
-
   struct SpanStats
   {
-    double state_durration_s{0.0};
-    double completed_duration_total_s_{0.0};
+    double current_duration_s{0.0};
+    double total_duration_s{0.0};
     uint64_t count{0};
     Accumulator<double> duration_accumulator;
   };
-  
+
   uint8_t prev_state_{0};
   std::optional<double> last_update_time_s_;
 
   std::unordered_map<uint8_t, SpanStats> stats_by_state_;
-  std::vector<DrivingFactor> factors_;
-  std::unordered_map<std::string, Accumulator<double>> value_stats_by_scope_;
 };
 
 }  // namespace planning_diagnostics

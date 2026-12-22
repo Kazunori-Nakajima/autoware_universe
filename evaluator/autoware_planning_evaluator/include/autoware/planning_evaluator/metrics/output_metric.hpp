@@ -168,8 +168,7 @@ static const std::unordered_map<OutputMetric, std::string> output_metric_descrip
    "Statics of trajectory validation error_duration (min/max/mean/total of completed spans), "
    "error_count per trajectory scope and per metric row"},
   {OutputMetric::lane_event,
-   "Statics of lane event duration (min/max/mean/total of completed spans), "
-   "count per trajectory scope and per metric row"}};
+   "Episode count and duration statistics [s] (min/max/mean/total) per driving state"}};
 
 namespace details
 {
